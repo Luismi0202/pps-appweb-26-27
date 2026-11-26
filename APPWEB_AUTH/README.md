@@ -30,6 +30,23 @@ python -m uvicorn app.main:app --reload --port 8000
 > 8 géneros, 9 desarrolladoras y 6 ejemplares de colección. Si quieres empezar
 > de cero, borra el archivo `.db` y reinicia el servidor.
 
+### Con Docker Compose (sin instalar Python)
+
+Con Docker Desktop abierto, desde esta carpeta:
+
+```bash
+docker compose up --build -d   # construir y arrancar
+docker compose ps              # debe salir "(healthy)"
+docker compose down            # parar (los datos se conservan en el volumen)
+```
+
+La app queda en <http://localhost:8000/panel>. La base de datos vive en el
+volumen `ludoteca_datos` (la primera vez se copia la BD de demostración) y la
+configuración opcional va en un `.env` (plantilla en `.env.example`). Archivos:
+`Dockerfile`, `docker-compose.yml`, `.dockerignore` y `docker/arranque.py`.
+Explicación paso a paso, comandos y solución de problemas en los apuntes
+[`APUNTES_DOCKER_LUDOTECA.pdf`](../APUNTES_DOCKER_LUDOTECA.pdf).
+
 ### Cuenta de ejemplo
 
 Los datos de ejemplo pertenecen a una cuenta creada automáticamente:

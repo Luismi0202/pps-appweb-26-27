@@ -1,0 +1,27 @@
+# Lo que NO se copia a la imagen (más pequeña, más rápida y sin secretos).
+.git
+.gitignore
+.dockerignore
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.venv
+venv
+
+# Pruebas, informes y documentación: no hacen falta para ejecutar la app.
+tests/
+informe/
+resultados-funcionales.xml
+pytest.ini
+requirements-test.txt
+postman_collection.json
+*.md
+
+# Configuración local y secretos: se pasan con env_file, nunca dentro de la imagen.
+.env
+.env.*
+!.env.example
+
+# Archivos de Docker que no necesita la propia imagen
+docker-compose*.yml
+Dockerfile

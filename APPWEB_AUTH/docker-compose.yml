@@ -1,0 +1,37 @@
+# Ludoteca en local con Docker Compose.
+#
+#   docker compose up --build -d     construir y arrancar en segundo plano
+#   docker compose logs -f           ver los logs
+#   docker compose down              parar (los datos se conservan en el volumen)
+#   docker compose down -v           parar y BORRAR los datos (vuelve a la BD de demo)
+#
+# Panel:   http://localhost:8000/panel
+# Swagger: http://localhost:8000/docs
+
+name: ludoteca
+
+services:
+  ludoteca:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ludoteca:local
+    container_name: ludoteca
+    ports:
+      # equipo:contenedor -> http://localhost:8000
+      - "${LUDOTECA_PUERTO:-8000}:8000"
+    # Variables de entorno (clave JWT, Google/GitHub...). El archivo .env es
+    # opcional: si no existe se usan los valores por defecto de la app.
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # En local no hay proxy delante: se usa la IP de la conexión.
+      LUDOTECA_PROXIES_CONFIABLES: "0"
+    volumes:
+      # La BD SQLite vive en un volumen: sobrevive a parar y reconstruir.
+      - ludoteca_datos:/app/data
+    restart: unless-stopped
+
+volumes:
+  ludoteca_datos:
