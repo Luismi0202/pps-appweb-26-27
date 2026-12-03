@@ -509,47 +509,122 @@ la propia cuenta), permisos `403` de gestor/usuario en ambas vías, y
 eliminación de una cuenta con ejemplares (cascada, `400` al borrarse a sí
 mismo, `404` inexistente y muerte de sus tokens).
 
-### Pruebas funcionales (Selenium) y de estrés (Locust)
+### Todos los tipos de test
+
+Requisitos: `pip install -r requirements-test.txt` (pytest, Selenium, Locust…),
+Google Chrome para los end-to-end y Node.js 22 o superior para los de frontend.
+Todos los comandos se lanzan desde esta carpeta (`APPWEB_AUTH`) y **no tocan
+`coleccion_videojuegos.db`**: levantan la API con una BD temporal.
+
+| Tipo | Qué prueba | Archivos | Tests | Comando |
+|------|-----------|----------|------:|---------|
+| **Backend** – API | CRUD, filtros, JWT, roles, contraseñas… | `tests/probar_api.py` | 110 comprobaciones | `python tests/probar_api.py` (con la API levantada) |
+| **Backend** – pytest | Login con Google/GitHub (proveedores simulados) y protección anti-DDoS | `tests/oauth/`, `tests/ddos/` | 30 | `python -m pytest tests/oauth tests/ddos` |
+| **Frontend** | Lógica JavaScript del panel (`app.js`, `auth.js`, `oauth.js`): XSS, sesión y refresh, roles, errores, login social | `tests/frontend/` | 45 | `node --test "tests/frontend/*.test.mjs"` |
+| **End-to-end** | Navegador real (Selenium + Chrome): login, registro, catálogo, colección, roles… | `tests/funcionales/` | 23 | `python -m pytest tests/funcionales` |
+| **Carga / estrés** | Locust: 20–300 usuarios simulados | `tests/estres/locustfile.py` | — | ver abajo |
+| **Producción** | Carga anónima contra Render (solo lecturas) | `tests/estres/locustfile_produccion.py` | — | ver [ejercicio 3 §6](../DEVOPS_Y_PRUEBAS.md#6-pruebas-de-carga-en-producción-render) |
+| **Ataque DDoS simulado** | Atacantes contra usuarios legítimos, con y sin protección | `tests/estres/locustfile_ddos.py`, `tests/ddos/rafaga.py` | — | ver [ejercicio 3 §7](../DEVOPS_Y_PRUEBAS.md#7-protección-y-pruebas-anti-ddos) |
+
+`python -m pytest` sin argumentos ejecuta los 53 tests de pytest juntos
+(backend + end-to-end).
+
+Carga y estrés en local (dos terminales):
 
 ```bash
-pip install -r requirements-test.txt
-python -m pytest                                   # 18 pruebas E2E en Chrome (levanta su propio servidor)
-python tests/servidor_aislado.py --port 8765       # API con BD temporal para la carga
-locust -f tests/estres/locustfile.py --host http://127.0.0.1:8765
+python tests/servidor_aislado.py --port 8765        # API aislada (anti-DDoS desactivado)
+locust -f tests/estres/locustfile.py --host http://127.0.0.1:8765   # interfaz en http://localhost:8089
 ```
 
-Cómo están hechas, cómo se ejecutan y los resultados obtenidos se explican en
-[`DEVOPS_Y_PRUEBAS.md`](../DEVOPS_Y_PRUEBAS.md).
+> En Windows, `probar_api.py` va lento con `localhost`, porque prueba primero
+> IPv6 y espera ~2 s por petición. Funciona igual, solo tarda más.
+
+### Integración continua (GitHub Actions)
+
+Los tests se ejecutan **solos** en GitHub con el workflow
+[`.github/workflows/pruebas-appweb.yml`](../.github/workflows/pruebas-appweb.yml)
+en cada `push` a `main` y en cada *pull request* que toque esta carpeta (y a
+mano con **Actions → Pruebas APPWEB_AUTH → Run workflow**):
+
+```
+backend  (probar_api + pytest) ──┐
+                                 ├──► e2e (Selenium) ──► carga-humo (Locust, 20 usuarios, 45 s)
+frontend (node --test)  ─────────┘
+```
+
+- Backend y frontend van en paralelo; el end-to-end solo corre si los dos pasan.
+- Cada ejecución muestra una **tabla de resultados** por job (✅/❌ y el nombre
+  del test que falle), generada con `tests/ci/resumen_junit.py`, y deja como
+  artefactos los informes JUnit, las capturas de los fallos de Selenium y el
+  informe HTML de Locust.
+- Se ve en la pestaña **Actions** del repositorio. Los cambios que solo tocan
+  la documentación de fuera de esta carpeta no lo lanzan.
+
+Las pruebas de estrés completas, las de producción y el ataque DDoS simulado
+**no** van en el CI a propósito: tardan minutos, dependen de la máquina o
+cargarían la web pública. Se lanzan a mano.
+
+### Documentación de las pruebas y del DevOps
+
+| Documento | Contenido |
+|-----------|-----------|
+| [`DEVOPS_Y_PRUEBAS.md`](../DEVOPS_Y_PRUEBAS.md) (ejercicio 3) | Estructura DevOps, Selenium, estrés en local y en producción, anti-DDoS, resultados |
+| [`EJERCICIO_4_DOCKER.md`](../EJERCICIO_4_DOCKER.md) (ejercicio 4) | Dockerfile, Docker Compose y cómo levantar la app con Docker |
+| [`APUNTES_DOCKER_LUDOTECA.pdf`](../APUNTES_DOCKER_LUDOTECA.pdf) | Apuntes en PDF del ejercicio 4, con capturas |
+| [`EJERCICIO_5_CI.md`](../EJERCICIO_5_CI.md) (ejercicio 5) | GitHub Actions: tests de backend, frontend y end-to-end, cómo verlo y resultados |
 
 ## Estructura del proyecto
 
 ```
+APPWEB_AUTH/
 ├── app/
-│   ├── main.py            # App FastAPI, CORS, lifespan, raíz
+│   ├── main.py            # App FastAPI, CORS, anti-DDoS, lifespan, raíz
 │   ├── database.py        # SQLite + SQLAlchemy (sesiones, PRAGMA FK, migración)
 │   ├── models.py          # Modelos ORM (tablas y relaciones, incl. Usuario)
+│   ├── models_oauth.py    # Tabla cuentas_oauth (vínculos con Google/GitHub)
 │   ├── schemas.py         # Esquemas Pydantic (entrada/salida)
 │   ├── seguridad.py       # Hash de contraseñas y tokens JWT
+│   ├── anti_ddos.py       # Middleware: límites por IP (429) y tamaño de cuerpo (413)
 │   ├── seed.py            # Datos de ejemplo + cuenta admin
-│   ├── datos_prueba.py     # Añade la saga Trails (idempotente)
+│   ├── datos_prueba.py    # Añade la saga Trails (idempotente)
 │   └── routers/
 │       ├── auth.py            # 0. Registro / login / refresh / cambio de contraseña + 7. Usuarios
+│       ├── oauth.py           # 0. Login y registro con Google / GitHub
 │       ├── videojuegos.py     # 1. CRUD + filtros + paginación
 │       ├── plataformas.py     # 2. CRUD
 │       ├── generos.py         # 3. CRUD
 │       ├── desarrolladoras.py # 4. CRUD
 │       ├── colecciones.py     # 5. Colección personal (por usuario)
 │       └── estadisticas.py    # 6. Estadísticas
-├── tests/probar_api.py     # Batería de pruebas
-├── frontend/               # Panel web "Ludoteca"
+├── frontend/               # Panel web "Ludoteca" (se sirve en /panel)
 │   ├── index.html          # Panel principal
 │   ├── login.html          # Login / registro
-│   ├── styles.css
+│   ├── documentacion.html  # Documentación dentro de la app
+│   ├── api.html            # Explorador de peticiones a la API
+│   ├── styles.css · oauth.css
 │   ├── app.js              # Lógica del panel
-│   └── auth.js             # Lógica de login / registro
+│   ├── auth.js             # Lógica de login / registro
+│   └── oauth.js            # Botones y vuelta del login con Google / GitHub
+├── tests/
+│   ├── probar_api.py       # Backend: 110 comprobaciones de la API
+│   ├── servidor_aislado.py # Levanta la API con una BD temporal (para las pruebas)
+│   ├── oauth/              # Backend: pytest del login social
+│   ├── ddos/               # Backend: pytest anti-DDoS + rafaga.py
+│   ├── frontend/           # Frontend: tests de JavaScript (node --test)
+│   ├── funcionales/        # End-to-end: Selenium (Page Objects + tests)
+│   ├── estres/             # Locust: local, producción, ataque DDoS + resultados/
+│   └── ci/resumen_junit.py # Tabla de resultados para GitHub Actions
+├── docker/arranque.py      # Arranque del contenedor (prepara la BD en el volumen)
+├── Dockerfile              # Imagen Docker de la app (ejercicio 4)
+├── docker-compose.yml      # Levantar la app con Docker Compose
+├── .dockerignore · .env.example
+├── pytest.ini              # Configuración de pytest
 ├── postman_collection.json # Colección lista para importar
-├── requirements.txt
+├── requirements.txt        # Dependencias de la app
+├── requirements-test.txt   # Dependencias solo de pruebas
 └── README.md
+
+../.github/workflows/pruebas-appweb.yml   # CI: backend + frontend + e2e + carga (ejercicio 5)
 ```
 
 ## Notas
@@ -567,7 +642,17 @@ Cómo están hechas, cómo se ejecutan y los resultados obtenidos se explican en
   restablecer la contraseña se incrementa y **todos los tokens anteriores
   dejan de ser válidos** (las sesiones abiertas mueren), sin necesidad de
   lista de revocación.
+- **Protección anti-DDoS** (`app/anti_ddos.py`, activa por defecto): como
+  mucho **300 peticiones por minuto e IP** y **20 intentos de login/registro
+  por minuto e IP**; si se pasan, `429` con la cabecera `Retry-After`. Las
+  peticiones de más de 1 MB reciben `413`. Se configura con
+  `LUDOTECA_ANTI_DDOS` (`0` la desactiva), `LUDOTECA_LIMITE_GENERAL`,
+  `LUDOTECA_LIMITE_AUTH` y `LUDOTECA_MAX_CUERPO_KB`. **Detrás de un proxy
+  (Render) hay que definir `LUDOTECA_PROXIES_CONFIABLES=1`**; si no, todos los
+  visitantes parecen la misma IP y comparten el límite. Detalles y pruebas en
+  el [ejercicio 3, §7](../DEVOPS_Y_PRUEBAS.md#7-protección-y-pruebas-anti-ddos).
 - Código de estado: `200` OK · `201` creado · `401` sin autenticar ·
   `403` sin permisos (rol insuficiente) · `404` no existe ·
-  `409` conflicto/duplicado · `422` datos inválidos.
+  `409` conflicto/duplicado · `413` petición demasiado grande ·
+  `422` datos inválidos · `429` demasiadas peticiones.
 

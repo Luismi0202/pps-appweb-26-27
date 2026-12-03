@@ -1,13 +1,23 @@
 # Integración continua de APPWEB_AUTH (API FastAPI + panel "Ludoteca").
 #
-# 1. api-y-funcionales: levanta la API con una BD temporal, pasa la batería
-#    de la API (tests/probar_api.py) y las pruebas funcionales con Selenium
-#    en Chrome sin interfaz.
-# 2. carga-humo: si lo anterior pasa, lanza una prueba de carga corta con
-#    Locust y guarda el informe HTML como artefacto.
+# Se ejecuta solo en cada push a main y en cada pull request que toque
+# APPWEB_AUTH/ (o este archivo), y a mano con "Run workflow".
 #
-# El despliegue (CD) lo hace Render al recibir el push en main; este flujo
-# sirve de "puerta de calidad" para detectar fallos antes o justo después.
+#   backend ──┐
+#             ├──► e2e (Selenium) ──► carga-humo (Locust)
+#   frontend ─┘
+#
+# 1. backend   Python: batería de la API (probar_api.py) + pytest del login
+#              con Google/GitHub y de la protección anti-DDoS.
+# 2. frontend  Node: tests unitarios de la lógica JavaScript del panel
+#              (app.js, auth.js, oauth.js) con el test runner de Node.
+# 3. e2e       Selenium + Chrome sin interfaz contra la app levantada.
+#              Solo corre si backend y frontend pasan.
+# 4. carga-humo  Locust, 20 usuarios 45 s. Falla si alguna petición falla.
+#
+# Cada job deja un resumen (tabla) en la página de la ejecución y sus
+# informes como artefactos. El despliegue (CD) lo hace Render al recibir el
+# push en el repositorio PERSONAL; este flujo es la puerta de calidad.
 name: Pruebas APPWEB_AUTH
 
 on:
@@ -18,12 +28,100 @@ on:
     paths: ["APPWEB_AUTH/**", ".github/workflows/pruebas-appweb.yml"]
   workflow_dispatch:
 
+# Si se hace otro push a la misma rama, se cancela la ejecución anterior.
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
 defaults:
   run:
     working-directory: APPWEB_AUTH
 
 jobs:
-  api-y-funcionales:
+  # ---------------------------------------------------------------- BACKEND
+  backend:
+    name: Tests de backend (API)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: APPWEB_AUTH/requirements-test.txt
+
+      - name: Instalar dependencias
+        run: pip install -r requirements-test.txt
+
+      - name: Batería de la API (probar_api.py, 110 comprobaciones)
+        run: |
+          python tests/servidor_aislado.py --port 8000 &
+          for i in $(seq 1 30); do curl -sf http://localhost:8000/api/salud && break; sleep 1; done
+          python tests/probar_api.py
+
+      - name: pytest – login con Google/GitHub y protección anti-DDoS
+        run: pytest tests/oauth tests/ddos --junitxml=resultados-backend.xml
+
+      - name: Resumen
+        if: always()
+        run: |
+          if [ -f resultados-backend.xml ]; then
+            python tests/ci/resumen_junit.py "Backend (pytest)" resultados-backend.xml >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Guardar informe
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resultados-backend
+          path: APPWEB_AUTH/resultados-backend.xml
+          if-no-files-found: ignore
+
+  # --------------------------------------------------------------- FRONTEND
+  frontend:
+    name: Tests de frontend (JavaScript)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Tests unitarios del panel (node --test)
+        run: >
+          node --test
+          --test-reporter=spec --test-reporter-destination=stdout
+          --test-reporter=junit --test-reporter-destination=resultados-frontend.xml
+          "tests/frontend/*.test.mjs"
+
+      - uses: actions/setup-python@v5
+        if: always()
+        with:
+          python-version: "3.12"
+
+      - name: Resumen
+        if: always()
+        run: |
+          if [ -f resultados-frontend.xml ]; then
+            python tests/ci/resumen_junit.py "Frontend (node --test)" resultados-frontend.xml >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Guardar informe
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resultados-frontend
+          path: APPWEB_AUTH/resultados-frontend.xml
+          if-no-files-found: ignore
+
+  # -------------------------------------------------------------- END-TO-END
+  e2e:
+    name: Tests funcionales end-to-end (Selenium)
+    needs: [backend, frontend]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -38,27 +136,32 @@ jobs:
       - name: Instalar dependencias
         run: pip install -r requirements-test.txt
 
-      - name: Batería de la API (probar_api.py)
+      # Los runners ubuntu-latest ya traen Google Chrome; Selenium Manager
+      # descarga el chromedriver que corresponda. pytest levanta la app solo.
+      - name: Selenium + Chrome headless
+        run: pytest tests/funcionales --junitxml=resultados-e2e.xml
+
+      - name: Resumen
+        if: always()
         run: |
-          python tests/servidor_aislado.py --port 8000 &
-          for i in $(seq 1 30); do curl -sf http://localhost:8000/api/salud && break; sleep 1; done
-          python tests/probar_api.py
+          if [ -f resultados-e2e.xml ]; then
+            python tests/ci/resumen_junit.py "End-to-end (Selenium)" resultados-e2e.xml >> "$GITHUB_STEP_SUMMARY"
+          fi
 
-      - name: Pruebas funcionales con Selenium (Chrome headless)
-        run: pytest --junitxml=resultados-funcionales.xml
-
-      - name: Guardar capturas e informe si algo falla
+      - name: Guardar informe y capturas de los fallos
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: resultados-funcionales
+          name: resultados-e2e
           path: |
-            APPWEB_AUTH/resultados-funcionales.xml
+            APPWEB_AUTH/resultados-e2e.xml
             APPWEB_AUTH/tests/funcionales/capturas/
           if-no-files-found: ignore
 
+  # ------------------------------------------------------------ CARGA (HUMO)
   carga-humo:
-    needs: api-y-funcionales
+    name: Carga corta (Locust)
+    needs: e2e
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -82,6 +185,22 @@ jobs:
           locust -f tests/estres/locustfile.py --host http://127.0.0.1:8765 \
             --headless -u 20 -r 5 -t 45s --only-summary \
             --csv informe/carga --html informe/carga.html --exit-code-on-error 1
+
+      - name: Resumen
+        if: always()
+        run: |
+          if [ -f informe/carga_stats.csv ]; then
+            python - >> "$GITHUB_STEP_SUMMARY" <<'EOF'
+          import csv
+          fila = next(r for r in csv.DictReader(open("informe/carga_stats.csv")) if r["Name"] == "Aggregated")
+          icono = "✅" if fila["Failure Count"] == "0" else "❌"
+          print(f"### {icono} Carga corta (Locust, 20 usuarios, 45 s)\n")
+          print("| Peticiones | Fallos | Mediana | p95 | req/s |")
+          print("|-----------:|-------:|--------:|----:|------:|")
+          print(f"| {fila['Request Count']} | {fila['Failure Count']} | {fila['Median Response Time']} ms "
+                f"| {fila['95%']} ms | {float(fila['Requests/s']):.1f} |")
+          EOF
+          fi
 
       - name: Publicar informe de Locust
         if: always()

@@ -833,6 +833,11 @@ de login o registro) pasa entero con la protección **activada**, en 12 s y
 
 ## 8. Integración continua (GitHub Actions)
 
+> 🔁 **Actualizado en el [ejercicio 5](./EJERCICIO_5_CI.md):** el workflow se ha
+> separado en jobs de **backend**, **frontend** (45 tests de JavaScript nuevos)
+> y **end-to-end**, con resumen de resultados en cada ejecución. Lo que sigue
+> describe la primera versión, la de este ejercicio.
+
 El archivo [`.github/workflows/pruebas-appweb.yml`](./.github/workflows/pruebas-appweb.yml)
 automatiza las pruebas en cada `push` a `main` o *pull request* que toque
 `APPWEB_AUTH/` (y a mano con **Run workflow**):

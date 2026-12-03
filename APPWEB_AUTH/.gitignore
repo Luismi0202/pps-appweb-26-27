@@ -2,7 +2,7 @@
 __pycache__/
 .pytest_cache/
 tests/funcionales/capturas/
-resultados-funcionales.xml
+resultados-*.xml
 informe/
 
 # Configuración local de Docker Compose (puede tener secretos)
