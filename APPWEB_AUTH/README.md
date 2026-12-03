@@ -570,3 +570,4 @@ Cómo están hechas, cómo se ejecutan y los resultados obtenidos se explican en
 - Código de estado: `200` OK · `201` creado · `401` sin autenticar ·
   `403` sin permisos (rol insuficiente) · `404` no existe ·
   `409` conflicto/duplicado · `422` datos inválidos.
+
