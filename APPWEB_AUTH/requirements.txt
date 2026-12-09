@@ -6,4 +6,4 @@ uvicorn[standard]>=0.30
 sqlalchemy>=2.0
 # < 2.15.0 tiene vulnerabilidades conocidas (firma y verificación de los JWT).
 pyjwt>=2.15.0
-bcrypt>=4.0
+bcrypt>=5.1.0
