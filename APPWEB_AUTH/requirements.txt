@@ -1,5 +1,9 @@
 fastapi>=0.115
+# Starlette la instala FastAPI; se fija un mínimo seguro: < 1.3.1 tiene
+# vulnerabilidades conocidas (ver el análisis de dependencias, ejercicio 5).
+starlette>=1.3.1
 uvicorn[standard]>=0.30
 sqlalchemy>=2.0
-pyjwt>=2.8
+# < 2.15.0 tiene vulnerabilidades conocidas (firma y verificación de los JWT).
+pyjwt>=2.15.0
 bcrypt>=4.0

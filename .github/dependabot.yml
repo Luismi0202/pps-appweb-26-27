@@ -1,0 +1,37 @@
+# Dependabot: abre pull requests automáticos para actualizar dependencias.
+# Cada PR pasa por el CI (pruebas-appweb.yml y dependencias.yml) antes de
+# fusionarse, así se ve si la versión nueva rompe algo.
+version: 2
+updates:
+  # Librerías de Python de la app (requirements.txt y requirements-test.txt)
+  - package-ecosystem: pip
+    directory: /APPWEB_AUTH
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    labels: [dependencias]
+    commit-message:
+      prefix: "deps"
+
+  # Acciones de los workflows (checkout, setup-python, upload-artifact...).
+  # Además de mantenerlas al día, quita los avisos de "Node.js 20 is deprecated".
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    labels: [dependencias]
+    commit-message:
+      prefix: "ci"
+
+  # Imagen base del Dockerfile (python:3.12-slim) del ejercicio 4
+  - package-ecosystem: docker
+    directory: /APPWEB_AUTH
+    schedule:
+      interval: weekly
+      day: monday
+    labels: [dependencias]
+    commit-message:
+      prefix: "docker"

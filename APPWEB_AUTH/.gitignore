@@ -7,3 +7,7 @@ informe/
 
 # Configuración local de Docker Compose (puede tener secretos)
 .env
+
+# Informes del análisis de dependencias (los genera el CI)
+audit-*.json
+licencias-prod.json

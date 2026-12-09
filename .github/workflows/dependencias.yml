@@ -1,0 +1,81 @@
+# Análisis de dependencias de APPWEB_AUTH (SCA: Software Composition Analysis).
+#
+# - pip-audit: busca vulnerabilidades conocidas (bases de datos de PyPI/OSV)
+#   en las dependencias de producción (requirements.txt) y de pruebas
+#   (requirements-test.txt), incluidas las transitivas.
+# - pip-licenses: inventario de licencias de producción.
+#
+# Política: una vulnerabilidad en producción o una licencia GPL/AGPL hace
+# fallar el job; las de pruebas solo se informan.
+#
+# Se ejecuta al cambiar las dependencias, en los pull requests, a mano y
+# **cada lunes**: aunque no cambie nada, cada semana se publican
+# vulnerabilidades nuevas de librerías que ya usamos.
+name: Dependencias APPWEB_AUTH
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "APPWEB_AUTH/requirements*.txt"
+      - ".github/workflows/dependencias.yml"
+      - "APPWEB_AUTH/tests/ci/resumen_dependencias.py"
+  pull_request:
+    paths:
+      - "APPWEB_AUTH/requirements*.txt"
+      - ".github/workflows/dependencias.yml"
+  schedule:
+    - cron: "0 6 * * 1"   # lunes a las 06:00 UTC
+  workflow_dispatch:
+
+defaults:
+  run:
+    working-directory: APPWEB_AUTH
+
+jobs:
+  auditoria:
+    name: Vulnerabilidades y licencias
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar pip-audit
+        run: pip install pip-audit
+
+      - name: Vulnerabilidades – producción (requirements.txt)
+        run: pip-audit -r requirements.txt --desc on -f json -o audit-prod.json || true
+
+      - name: Vulnerabilidades – pruebas (requirements-test.txt)
+        run: pip-audit -r requirements-test.txt --desc on -f json -o audit-test.json || true
+
+      - name: Licencias de producción (entorno limpio)
+        run: |
+          python -m venv /tmp/prod
+          /tmp/prod/bin/pip install -q -r requirements.txt pip-licenses
+          /tmp/prod/bin/pip check
+          /tmp/prod/bin/pip-licenses --format=json --with-urls \
+            --ignore-packages pip-licenses prettytable wcwidth > licencias-prod.json
+
+      # Escribe el resumen y aplica la política (exit 1 si no se cumple).
+      - name: Resumen y política
+        run: |
+          python tests/ci/resumen_dependencias.py \
+            --produccion audit-prod.json --pruebas audit-test.json \
+            --licencias licencias-prod.json | tee -a "$GITHUB_STEP_SUMMARY"
+          exit ${PIPESTATUS[0]}
+
+      - name: Guardar informes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: analisis-dependencias
+          path: |
+            APPWEB_AUTH/audit-prod.json
+            APPWEB_AUTH/audit-test.json
+            APPWEB_AUTH/licencias-prod.json
+          if-no-files-found: ignore

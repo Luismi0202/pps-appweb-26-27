@@ -13,6 +13,9 @@
 
 Este documento explica cómo se ha automatizado con **GitHub Actions**: el
 *pipeline*, qué ejecuta cada etapa, cómo verlo y lanzarlo, y los resultados.
+Además se ha añadido un **análisis de dependencias** (vulnerabilidades
+conocidas y licencias de las librerías de terceros) con su propio workflow y
+**Dependabot** ([§4.4](#44-análisis-de-dependencias)).
 
 ---
 
@@ -25,6 +28,8 @@ Este documento explica cómo se ha automatizado con **GitHub Actions**: el
 | Tests de frontend (JavaScript) **— nuevos** | [`tests/frontend/`](./APPWEB_AUTH/tests/frontend/) | [§4.2](#42-frontend) |
 | Tests funcionales end-to-end (Selenium) | [`tests/funcionales/`](./APPWEB_AUTH/tests/funcionales/) | [§4.3](#43-end-to-end) |
 | Resumen de resultados en GitHub **— nuevo** | [`tests/ci/resumen_junit.py`](./APPWEB_AUTH/tests/ci/resumen_junit.py) | [§5](#5-resultados-visibles-en-github) |
+| Análisis de dependencias (workflow) **— nuevo** | [`.github/workflows/dependencias.yml`](./.github/workflows/dependencias.yml) · [`tests/ci/resumen_dependencias.py`](./APPWEB_AUTH/tests/ci/resumen_dependencias.py) | [§4.4](#44-análisis-de-dependencias) |
+| Actualizaciones automáticas (Dependabot) **— nuevo** | [`.github/dependabot.yml`](./.github/dependabot.yml) | [§4.4](#44-análisis-de-dependencias) |
 | Cómo verlo y lanzarlo | — | [§6](#6-cómo-comprobar-que-está-automatizado) |
 | Ejecutarlo en local | — | [§7](#7-ejecutar-los-mismos-tests-en-local) |
 | Resultados | — | [§8](#8-resultados) |
@@ -36,7 +41,7 @@ Este documento explica cómo se ha automatizado con **GitHub Actions**: el
 1. [Por qué GitHub Actions](#1-por-qué-github-actions)
 2. [Cuándo se ejecuta](#2-cuándo-se-ejecuta)
 3. [El pipeline](#3-el-pipeline)
-4. [Qué prueba cada etapa](#4-qué-prueba-cada-etapa)
+4. [Qué prueba cada etapa](#4-qué-prueba-cada-etapa) (incluye el [análisis de dependencias](#44-análisis-de-dependencias))
 5. [Resultados visibles en GitHub](#5-resultados-visibles-en-github)
 6. [Cómo comprobar que está automatizado](#6-cómo-comprobar-que-está-automatizado)
 7. [Ejecutar los mismos tests en local](#7-ejecutar-los-mismos-tests-en-local)
@@ -83,6 +88,11 @@ on:
 
 Además, con `concurrency` + `cancel-in-progress`, si haces dos push seguidos se
 cancela la ejecución anterior y solo cuenta la última.
+
+El **análisis de dependencias** va en un workflow aparte
+([`dependencias.yml`](./.github/workflows/dependencias.yml)), que se lanza al
+cambiar `requirements*.txt`, a mano y **cada lunes** de forma programada
+([§4.4](#44-análisis-de-dependencias)).
 
 ---
 
@@ -170,6 +180,161 @@ ficha, añadir a la colección, estadísticas, usuarios, crear y borrar un juego
 y la vuelta del login social. Detallados en el
 [ejercicio 3, §4](./DEVOPS_Y_PRUEBAS.md#4-pruebas-funcionales-con-selenium).
 
+### 4.4 Análisis de dependencias
+
+Los tests comprueban **nuestro** código, pero la app depende de **22 paquetes
+de terceros** en producción (FastAPI, Starlette, PyJWT, SQLAlchemy, bcrypt…
+y sus dependencias), y **69** contando las herramientas de pruebas. Si una de
+esas librerías tiene una vulnerabilidad conocida, la app la hereda aunque
+nuestro código sea correcto. El **análisis de dependencias** (SCA, *Software
+Composition Analysis*) lo comprueba automáticamente.
+
+#### Qué se ha añadido
+
+| Pieza | Archivo | Qué hace |
+|-------|---------|----------|
+| Workflow de dependencias | [`.github/workflows/dependencias.yml`](./.github/workflows/dependencias.yml) | Pasa **pip-audit** a `requirements.txt` y `requirements-test.txt` (incluidas las dependencias transitivas) e inventaría las **licencias** de producción con **pip-licenses** en un entorno limpio |
+| Política y resumen | [`tests/ci/resumen_dependencias.py`](./APPWEB_AUTH/tests/ci/resumen_dependencias.py) | Escribe la tabla en la página de la ejecución y **hace fallar el job** si hay una vulnerabilidad en producción o una licencia GPL/AGPL |
+| Dependabot | [`.github/dependabot.yml`](./.github/dependabot.yml) | Cada lunes abre *pull requests* para actualizar las librerías de Python, las acciones de los workflows y la imagen base de Docker; cada PR pasa por el CI antes de fusionarse |
+
+**Cuándo se ejecuta:** al cambiar `requirements*.txt`, en los *pull requests*
+que las toquen, a mano (**Run workflow**) y **cada lunes a las 06:00 UTC**
+(`schedule`). Esto último es lo importante: aunque no se toque el código, cada
+semana se publican vulnerabilidades nuevas de librerías que ya usamos.
+
+**Política:**
+
+| Situación | Resultado |
+|-----------|-----------|
+| Vulnerabilidad conocida en producción (`requirements.txt`) | ❌ El job falla |
+| Vulnerabilidad en una herramienta de pruebas (`requirements-test.txt`) | ⚠️ Se informa, no bloquea (no se despliega) |
+| Licencia *copyleft* fuerte (GPL / AGPL) en producción | ❌ El job falla: obligaría a publicar el código con esa licencia |
+| Versiones incompatibles entre sí (`pip check`) | ❌ El job falla |
+
+#### Resultados del análisis (9/12/2026)
+
+**1. Vulnerabilidades en las versiones que se instalan hoy: ninguna.**
+
+| Conjunto | Paquetes analizados | Vulnerabilidades |
+|----------|--------------------:|-----------------:|
+| Producción (`requirements.txt`) | 22 | ✅ 0 |
+| Pruebas (`requirements-test.txt`) | 69 | ✅ 0 |
+
+**2. Hallazgo: `requirements.txt` permitía instalar versiones vulnerables.**
+El resultado anterior es limpio porque pip instala la última versión, pero el
+archivo solo fijaba versiones **mínimas** (`>=`). Al auditar esos mínimos,
+incluidas las dependencias transitivas:
+
+| Paquete | Mínimo permitido | Vulnerabilidades conocidas | Corregido en | Para qué lo usa la app |
+|---------|------------------|---------------------------:|--------------|------------------------|
+| `pyjwt` | 2.8.0 (`pyjwt>=2.8`) | **15** | 2.15.0 | Firmar y verificar los **tokens de sesión** (JWT) |
+| `starlette` | 0.38.6 (la que trae `fastapi>=0.115`) | **7** | 1.3.1 | Servidor HTTP sobre el que corre FastAPI: procesa **todas las peticiones** |
+
+Es decir: una imagen Docker, una caché de Render o un entorno instalado hace
+tiempo podían cumplir `requirements.txt` y tener 22 vulnerabilidades. **Se ha
+corregido** subiendo esos mínimos a las primeras versiones arregladas:
+
+```diff
+ fastapi>=0.115
++starlette>=1.3.1
+ uvicorn[standard]>=0.30
+ sqlalchemy>=2.0
+-pyjwt>=2.8
++pyjwt>=2.15.0
+ bcrypt>=4.0
+```
+
+Comprobado después del cambio: los mínimos nuevos salen limpios en pip-audit,
+`pip check` no encuentra conflictos, y los tests siguen pasando (backend 30/30,
+frontend 45/45), porque las versiones que ya se usaban cumplen esos mínimos.
+
+**3. Licencias de producción: todas permisivas.**
+
+| Licencia | Paquetes |
+|----------|---------:|
+| MIT | 13 |
+| BSD-3-Clause | 6 |
+| Apache-2.0 | 2 |
+| PSF-2.0 | 1 |
+| GPL / AGPL | ✅ 0 |
+
+<details><summary>Inventario completo de las 22 dependencias de producción</summary>
+
+| Paquete | Versión | Licencia |
+|---------|---------|----------|
+| annotated-doc | 0.0.7 | MIT |
+| annotated-types | 0.8.0 | MIT |
+| anyio | 4.16.0 | MIT |
+| bcrypt | 5.1.0 | Apache-2.0 |
+| click | 8.5.1 | BSD-3-Clause |
+| fastapi | 0.166.0 | MIT |
+| h11 | 0.16.0 | MIT |
+| httptools | 0.9.0 | MIT |
+| idna | 3.21 | BSD-3-Clause |
+| opentelemetry-api | 1.46.1 | Apache-2.0 |
+| pydantic | 2.14.4 | MIT |
+| pydantic_core | 2.50.5 | MIT |
+| PyJWT | 2.15.1 | MIT |
+| python-dotenv | 1.2.4 | BSD-3-Clause |
+| PyYAML | 6.0.4 | MIT |
+| SQLAlchemy | 2.1.10 | MIT |
+| starlette | 1.10.0 | BSD-3-Clause |
+| typing-inspection | 0.4.5 | MIT |
+| typing_extensions | 4.16.0 | PSF-2.0 |
+| uvicorn | 0.56.0 | BSD-3-Clause |
+| watchfiles | 1.3.0 | MIT |
+| websockets | 17.4 | BSD-3-Clause |
+
+</details>
+
+**4. La herramienta detecta de verdad (controles positivos).** Un "todo limpio"
+solo vale si la herramienta es capaz de encontrar algo, así que se probó con
+casos que **deben** fallar:
+
+| Prueba | Resultado |
+|--------|-----------|
+| pip-audit con `requests==2.25.1` y `pyjwt==2.3.0` (versiones antiguas) | ❌ 8 + 18 vulnerabilidades, exit 1 |
+| Política con el `requirements.txt` antiguo (mínimos vulnerables) | ❌ exit 1; tabla con `pyjwt` y `starlette` y la versión que lo corrige |
+| Política con una licencia GPL en producción | ❌ exit 1; *"Licencias no permitidas: libreria-gpl"* |
+
+Así queda el resumen en la página de la ejecución cuando todo está bien:
+
+> ### ✅ Análisis de dependencias
+> | Comprobación | Paquetes | Resultado |
+> |--------------|---------:|-----------|
+> | Vulnerabilidades en producción (`requirements.txt`) | 22 | ✅ ninguna |
+> | Vulnerabilidades en pruebas (`requirements-test.txt`) | 69 | ✅ ninguna |
+> | Licencias copyleft (GPL/AGPL) en producción | 22 | ✅ ninguna |
+
+Y cuando no (con el `requirements.txt` antiguo):
+
+> ### ❌ Análisis de dependencias
+> | Paquete | Versión | Vulnerabilidades | Corregido en |
+> |---------|---------|-----------------:|--------------|
+> | `pyjwt` | 2.8.0 | 15 (GHSA-pxh4-856f-4h89, PYSEC-2025-183, …) | 2.14.0, 2.15.0 |
+> | `starlette` | 0.38.6 | 7 (PYSEC-2026-161, PYSEC-2026-1941, …) | 1.3.0, 1.3.1 |
+
+#### Dependabot
+
+[`.github/dependabot.yml`](./.github/dependabot.yml) cubre tres ecosistemas, todos
+los lunes:
+
+| Ecosistema | Carpeta | Qué actualiza |
+|------------|---------|---------------|
+| `pip` | `/APPWEB_AUTH` | `requirements.txt` y `requirements-test.txt` |
+| `github-actions` | `/` | `actions/checkout`, `setup-python`, `setup-node`, `upload-artifact`… (de paso quita los avisos de *Node.js 20 is deprecated*) |
+| `docker` | `/APPWEB_AUTH` | La imagen base `python:3.12-slim` del [ejercicio 4](./EJERCICIO_4_DOCKER.md) |
+
+Cada PR de Dependabot lanza los dos workflows: si la versión nueva rompe un
+test o trae una vulnerabilidad, se ve antes de fusionarla.
+
+> ⚠️ Dependabot necesita estar permitido en el repositorio. En los repos de una
+> organización (el del IES) puede estar desactivado por el administrador; en
+> el repo personal funciona por defecto. Si tras el push no aparecen PRs de
+> Dependabot en una semana, revisar *Settings → Code security* (requiere
+> permisos de administrador). El workflow `dependencias.yml` funciona igual en
+> cualquier caso.
+
 ### Resumen
 
 | Tipo | Tests | Herramienta | Job |
@@ -178,7 +343,8 @@ y la vuelta del login social. Detallados en el
 | Frontend | 45 | `node --test` | `frontend` |
 | End-to-end | 23 | Selenium + pytest | `e2e` |
 | Carga (humo) | 20 usuarios / 45 s | Locust | `carga-humo` |
-| **Total** | **98 tests + 110 comprobaciones** | | |
+| Dependencias | 22 paquetes de producción + 69 de pruebas | pip-audit + pip-licenses | `dependencias.yml` → `auditoria` |
+| **Total** | **98 tests + 110 comprobaciones + análisis de 69 paquetes** | | |
 
 ---
 
@@ -277,6 +443,8 @@ Desde la carpeta `APPWEB_AUTH`, con las dependencias de pruebas instaladas
 | Frontend | `node --test "tests/frontend/*.test.mjs"` |
 | End-to-end | `python -m pytest tests/funcionales` |
 | Todo pytest junto | `python -m pytest` |
+| Dependencias: vulnerabilidades | `pip install pip-audit` y `pip-audit -r requirements.txt` (y `-r requirements-test.txt`) |
+| Dependencias: licencias | en un entorno solo con `requirements.txt`: `pip install pip-licenses` y `pip-licenses` |
 
 > En Windows, `probar_api.py` va lento con `localhost` (prueba primero IPv6 y
 > espera ~2 s por petición). En GitHub (Linux) no pasa.
@@ -299,6 +467,18 @@ workflow, en el mismo orden, con un `GITHUB_STEP_SUMMARY` simulado:
 | `carga-humo` | Locust 20 usuarios, 45 s | ✅ **524 peticiones, 0 fallos** (mediana 9 ms) |
 | todos | Paso "Resumen" | ✅ Tablas generadas (§5); con un fallo forzado sale ❌ y el nombre del test |
 
+### Análisis de dependencias (9/12/2026)
+
+| Comprobación | Resultado |
+|--------------|-----------|
+| pip-audit, producción (22 paquetes) | ✅ 0 vulnerabilidades |
+| pip-audit, pruebas (69 paquetes) | ✅ 0 vulnerabilidades |
+| Mínimos de `requirements.txt` | ⚠️ Permitían `pyjwt 2.8` (15 vulns) y `starlette 0.38.6` (7) → **corregido** a `pyjwt>=2.15.0` y `starlette>=1.3.1` |
+| Licencias de producción | ✅ 22 permisivas (MIT, BSD, Apache, PSF), 0 GPL/AGPL |
+| `pip check` | ✅ Sin conflictos |
+| Controles positivos (versiones vulnerables y licencia GPL) | ✅ El job falla, como debe |
+| Tests tras subir los mínimos | ✅ Backend 30/30, frontend 45/45 |
+
 ### En GitHub
 
 La versión anterior del workflow (un único job con backend y Selenium, más la
@@ -319,6 +499,8 @@ del principio.
 | Un paso Resumen podía fallar aunque los tests no | `[ -f x ] && …` devuelve error si el informe no existe | Usar `if [ -f x ]; then …; fi` |
 | ¿Modificar el JavaScript del panel para poder probarlo? | Los scripts no son módulos | No: se cargan tal cual en `node:vm` con un navegador simulado (§4.2) |
 | ¿Instalar Jest, Mocha o Vitest? | Añadiría `package.json`, `node_modules` y mantenimiento | `node --test` viene con Node y genera JUnit: cero dependencias |
+| `requirements.txt` con solo mínimos (`>=`) permitía versiones vulnerables | Hoy se instala lo último y sale limpio, pero los mínimos tenían 22 vulnerabilidades | Subir los mínimos de `pyjwt` y `starlette`; el workflow semanal avisará de las nuevas |
+| ¿Fijar todas las versiones exactas (`==`)? | Sería reproducible, pero se quedarían sin parches de seguridad si nadie las actualiza | Mínimos seguros + Dependabot que propone las subidas + pip-audit semanal |
 | Las pruebas de estrés completas, contra producción y el ataque DDoS simulado | Tardan minutos, dependen de la máquina o cargan la web pública | Se quedan como pruebas manuales documentadas en el [ejercicio 3](./DEVOPS_Y_PRUEBAS.md); el CI ejecuta una carga corta de humo |
 
 ---
@@ -333,6 +515,11 @@ del principio.
   código del panel ni añadir dependencias.
 - En total el pipeline ejecuta **98 tests + 110 comprobaciones de API + una
   carga de humo**; en local pasan todos.
+- El **análisis de dependencias** (pip-audit + licencias, semanal) encontró
+  que `requirements.txt` permitía instalar versiones de **PyJWT y Starlette con
+  22 vulnerabilidades conocidas**; se han subido los mínimos y ahora un fallo
+  así haría saltar el CI. **Dependabot** propondrá cada semana las
+  actualizaciones de librerías, acciones e imagen Docker.
 
 **Mejoras posibles:**
 
@@ -340,6 +527,7 @@ del principio.
 |--------|----------|
 | Regla de protección de la rama `main` que exija el workflow en verde | Que no se pueda fusionar un *pull request* con tests rotos (lo activa el administrador del repositorio) |
 | Job que construya la imagen Docker del [ejercicio 4](./EJERCICIO_4_DOCKER.md) y compruebe que arranca *healthy* | Detectar si se rompe el `Dockerfile` |
-| Subir las acciones a sus versiones para Node 24 (`checkout`, `setup-python`, `setup-node`, `upload-artifact`) | Quitar los avisos de *"Node.js 20 is deprecated"* |
+| Escanear la imagen Docker con Trivy o Grype | Vulnerabilidades del sistema operativo de la imagen (Debian), no solo de Python |
+| Archivo de versiones bloqueadas (`pip-compile` con *hashes*) | Instalaciones idénticas y verificadas en local, CI, Docker y Render |
 | Informe de cobertura de código (`pytest-cov`, `node --test --experimental-test-coverage`) | Saber qué parte del código queda sin probar |
 | Paso final de despliegue (*Deploy Hook* de Render) solo si todo pasa | Pasar de CI a CI/CD completo |

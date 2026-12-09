@@ -525,6 +525,7 @@ Todos los comandos se lanzan desde esta carpeta (`APPWEB_AUTH`) y **no tocan
 | **Carga / estrés** | Locust: 20–300 usuarios simulados | `tests/estres/locustfile.py` | — | ver abajo |
 | **Producción** | Carga anónima contra Render (solo lecturas) | `tests/estres/locustfile_produccion.py` | — | ver [ejercicio 3 §6](../DEVOPS_Y_PRUEBAS.md#6-pruebas-de-carga-en-producción-render) |
 | **Ataque DDoS simulado** | Atacantes contra usuarios legítimos, con y sin protección | `tests/estres/locustfile_ddos.py`, `tests/ddos/rafaga.py` | — | ver [ejercicio 3 §7](../DEVOPS_Y_PRUEBAS.md#7-protección-y-pruebas-anti-ddos) |
+| **Dependencias** | Vulnerabilidades conocidas (pip-audit) y licencias de las librerías de terceros | `requirements*.txt`, `tests/ci/resumen_dependencias.py` | 22 + 69 paquetes | `pip-audit -r requirements.txt` · ver [ejercicio 5 §4.4](../EJERCICIO_5_CI.md#44-análisis-de-dependencias) |
 
 `python -m pytest` sin argumentos ejecuta los 53 tests de pytest juntos
 (backend + end-to-end).
@@ -559,6 +560,17 @@ frontend (node --test)  ─────────┘
   informe HTML de Locust.
 - Se ve en la pestaña **Actions** del repositorio. Los cambios que solo tocan
   la documentación de fuera de esta carpeta no lo lanzan.
+
+**Análisis de dependencias:** un segundo workflow,
+[`.github/workflows/dependencias.yml`](../.github/workflows/dependencias.yml),
+pasa **pip-audit** a `requirements.txt` y `requirements-test.txt` y revisa las
+licencias de producción. Se lanza al cambiar las dependencias y **cada lunes**,
+porque salen vulnerabilidades nuevas aunque no toquemos nada. Falla si hay una
+vulnerabilidad en producción o una licencia GPL/AGPL. Además,
+[Dependabot](../.github/dependabot.yml) abre cada semana *pull requests* para
+actualizar las librerías, las acciones de los workflows y la imagen de Docker.
+Por eso `requirements.txt` exige `pyjwt>=2.15.0` y `starlette>=1.3.1`: las
+versiones anteriores tienen vulnerabilidades conocidas.
 
 Las pruebas de estrés completas, las de producción y el ataque DDoS simulado
 **no** van en el CI a propósito: tardan minutos, dependen de la máquina o
@@ -613,7 +625,7 @@ APPWEB_AUTH/
 │   ├── frontend/           # Frontend: tests de JavaScript (node --test)
 │   ├── funcionales/        # End-to-end: Selenium (Page Objects + tests)
 │   ├── estres/             # Locust: local, producción, ataque DDoS + resultados/
-│   └── ci/resumen_junit.py # Tabla de resultados para GitHub Actions
+│   └── ci/                 # Resúmenes para GitHub Actions (tests y dependencias)
 ├── docker/arranque.py      # Arranque del contenedor (prepara la BD en el volumen)
 ├── Dockerfile              # Imagen Docker de la app (ejercicio 4)
 ├── docker-compose.yml      # Levantar la app con Docker Compose
@@ -625,6 +637,8 @@ APPWEB_AUTH/
 └── README.md
 
 ../.github/workflows/pruebas-appweb.yml   # CI: backend + frontend + e2e + carga (ejercicio 5)
+../.github/workflows/dependencias.yml     # Análisis de dependencias: pip-audit + licencias (semanal)
+../.github/dependabot.yml                 # Actualizaciones automáticas de dependencias
 ```
 
 ## Notas
