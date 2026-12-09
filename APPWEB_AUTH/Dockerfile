@@ -4,7 +4,7 @@
 #   docker build -t ludoteca:local . (solo la imagen)
 
 # Imagen base oficial de Python, versión "slim" (Debian mínimo, ~50 MB).
-FROM python:3.12-slim
+FROM python:3.13-slim
 
 # No generar .pyc y que los print/logs salgan al momento en `docker logs`.
 ENV PYTHONDONTWRITEBYTECODE=1 \
