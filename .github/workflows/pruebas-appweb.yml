@@ -46,7 +46,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -98,7 +98,7 @@ jobs:
           --test-reporter=junit --test-reporter-destination=resultados-frontend.xml
           "tests/frontend/*.test.mjs"
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         if: always()
         with:
           python-version: "3.12"
@@ -127,7 +127,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -167,7 +167,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
