@@ -735,7 +735,7 @@
     /* ---------------------------------------------------------
        Buscador y filtros de la lista de endpoints
        --------------------------------------------------------- */
-    const BASE = location.protocol === "file:" ? "http://localhost:8000" : "";
+    const BASE = window.LUDOTECA_API ?? (location.protocol === "file:" ? "http://localhost:8000" : "");
     document.querySelectorAll("[data-enlace-swagger]").forEach((a) => {
       a.href = BASE + a.dataset.enlaceSwagger;
     });

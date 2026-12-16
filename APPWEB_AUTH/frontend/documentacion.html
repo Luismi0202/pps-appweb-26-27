@@ -443,7 +443,7 @@ const par = await nueva.json();
   <script>
     /* Los enlaces a /docs, /redoc… son absolutos al servidor de la API.
        Si la página se abre como archivo (file://), apuntamos a localhost:8000. */
-    const BASE = location.protocol === "file:" ? "http://localhost:8000" : "";
+    const BASE = window.LUDOTECA_API ?? (location.protocol === "file:" ? "http://localhost:8000" : "");
     document.querySelectorAll("[data-enlace-swagger]").forEach((a) => {
       a.href = BASE + a.dataset.enlaceSwagger;
     });

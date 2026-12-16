@@ -65,6 +65,7 @@ export function jwtFalso(payload) {
 export function cargarScripts(scripts, {
   storage = {}, pathname = "/panel/", hash = "", protocol = "http:",
   fetch = async () => respuesta(200, {}), elementos = {},
+  apiMovil = undefined,   // simula la app móvil, que define window.LUDOTECA_API
 } = {}) {
   const eventos = {};
   const nav = {
@@ -103,6 +104,7 @@ export function cargarScripts(scripts, {
     window: { scrollTo() {} },
   };
   contexto.window.localStorage = contexto.localStorage;
+  if (apiMovil !== undefined) contexto.window.LUDOTECA_API = apiMovil;
   vm.createContext(contexto);
 
   for (const nombre of scripts) {

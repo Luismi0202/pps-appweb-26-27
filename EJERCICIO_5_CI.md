@@ -114,7 +114,7 @@ cambiar `requirements*.txt`, a mano y **cada lunes** de forma programada
 | Job | Nombre en GitHub | Herramienta | Qué ejecuta | Depende de |
 |-----|------------------|-------------|-------------|------------|
 | `backend` | Tests de backend (API) | Python 3.12 + pytest | `probar_api.py` (110 comprobaciones HTTP) + `pytest tests/oauth tests/ddos` (30 tests) | — |
-| `frontend` | Tests de frontend (JavaScript) | Node.js 22 (`node --test`) | 45 tests unitarios de `app.js`, `auth.js` y `oauth.js` | — |
+| `frontend` | Tests de frontend (JavaScript) | Node.js 22 (`node --test`) | 51 tests unitarios de `app.js`, `auth.js` y `oauth.js` (45 + 6 de la app móvil del [ejercicio 6](./EJERCICIO_6_MOVIL.md)) | — |
 | `e2e` | Tests funcionales end-to-end (Selenium) | Python + Selenium + Chrome | `pytest tests/funcionales` (23 tests en navegador real) | `backend`, `frontend` |
 | `carga-humo` | Carga corta (Locust) | Locust | 20 usuarios durante 45 s; falla si alguna petición falla | `e2e` |
 
@@ -340,7 +340,7 @@ test o trae una vulnerabilidad, se ve antes de fusionarla.
 | Tipo | Tests | Herramienta | Job |
 |------|------:|-------------|-----|
 | Backend | 110 + 30 | `probar_api.py` + pytest | `backend` |
-| Frontend | 45 | `node --test` | `frontend` |
+| Frontend | 51 (45 + 6 del ejercicio 6) | `node --test` | `frontend` |
 | End-to-end | 23 | Selenium + pytest | `e2e` |
 | Carga (humo) | 20 usuarios / 45 s | Locust | `carga-humo` |
 | Dependencias | 22 paquetes de producción + 69 de pruebas | pip-audit + pip-licenses | `dependencias.yml` → `auditoria` |

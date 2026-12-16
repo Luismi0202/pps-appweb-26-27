@@ -1,0 +1,22 @@
+{
+  "appId": "com.luismi0202.ludoteca",
+  "appName": "Ludoteca",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1200,
+      "backgroundColor": "#5B4BD6",
+      "showSpinner": false
+    },
+    "StatusBar": {
+      "backgroundColor": "#5B4BD6",
+      "style": "DARK"
+    }
+  }
+}

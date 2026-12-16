@@ -1,0 +1,20 @@
+# Dependencias y web generada (se regeneran con npm install / npm run preparar)
+node_modules/
+www/
+
+# Configuración de Firebase: identifica el proyecto de Firebase.
+# No es una contraseña, pero se deja fuera del repositorio; se descarga con
+# la CLI de Firebase (ver el README de esta carpeta).
+android/app/google-services.json
+ios/App/App/GoogleService-Info.plist
+
+# Builds
+android/app/build/
+android/build/
+android/.gradle/
+android/local.properties
+*.apk
+*.aab
+
+# Log de la CLI de Firebase (puede contener datos de la sesión)
+firebase-debug.log

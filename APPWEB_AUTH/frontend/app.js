@@ -4,7 +4,8 @@
 
 // Si se abre el HTML como archivo local, apuntamos al servidor; si se sirve
 // desde FastAPI, usamos rutas relativas (mismo origen, sin problemas de CORS).
-const API = location.protocol === "file:" ? "http://localhost:8000" : "";
+// La app móvil (Capacitor) define window.LUDOTECA_API con la URL de la API.
+const API = window.LUDOTECA_API ?? (location.protocol === "file:" ? "http://localhost:8000" : "");
 const PAGINA_LOGIN = location.protocol === "file:" ? "login.html" : "/panel/login.html";
 
 const CLAVE_TOKEN = "ludoteca_token";

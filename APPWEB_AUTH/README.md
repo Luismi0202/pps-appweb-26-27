@@ -520,7 +520,7 @@ Todos los comandos se lanzan desde esta carpeta (`APPWEB_AUTH`) y **no tocan
 |------|-----------|----------|------:|---------|
 | **Backend** – API | CRUD, filtros, JWT, roles, contraseñas… | `tests/probar_api.py` | 110 comprobaciones | `python tests/probar_api.py` (con la API levantada) |
 | **Backend** – pytest | Login con Google/GitHub (proveedores simulados) y protección anti-DDoS | `tests/oauth/`, `tests/ddos/` | 30 | `python -m pytest tests/oauth tests/ddos` |
-| **Frontend** | Lógica JavaScript del panel (`app.js`, `auth.js`, `oauth.js`): XSS, sesión y refresh, roles, errores, login social | `tests/frontend/` | 45 | `node --test "tests/frontend/*.test.mjs"` |
+| **Frontend** | Lógica JavaScript del panel (`app.js`, `auth.js`, `oauth.js`): XSS, sesión y refresh, roles, errores, login social, URL de la API en la app móvil | `tests/frontend/` | 51 | `node --test "tests/frontend/*.test.mjs"` |
 | **End-to-end** | Navegador real (Selenium + Chrome): login, registro, catálogo, colección, roles… | `tests/funcionales/` | 23 | `python -m pytest tests/funcionales` |
 | **Carga / estrés** | Locust: 20–300 usuarios simulados | `tests/estres/locustfile.py` | — | ver abajo |
 | **Producción** | Carga anónima contra Render (solo lecturas) | `tests/estres/locustfile_produccion.py` | — | ver [ejercicio 3 §6](../DEVOPS_Y_PRUEBAS.md#6-pruebas-de-carga-en-producción-render) |
@@ -584,6 +584,7 @@ cargarían la web pública. Se lanzan a mano.
 | [`EJERCICIO_4_DOCKER.md`](../EJERCICIO_4_DOCKER.md) (ejercicio 4) | Dockerfile, Docker Compose y cómo levantar la app con Docker |
 | [`APUNTES_DOCKER_LUDOTECA.pdf`](../APUNTES_DOCKER_LUDOTECA.pdf) | Apuntes en PDF del ejercicio 4, con capturas |
 | [`EJERCICIO_5_CI.md`](../EJERCICIO_5_CI.md) (ejercicio 5) | GitHub Actions: tests de backend, frontend y end-to-end, cómo verlo y resultados |
+| [`EJERCICIO_6_MOVIL.md`](../EJERCICIO_6_MOVIL.md) (ejercicio 6) | App móvil híbrida con Capacitor (carpeta [`APP_MOVIL`](../APP_MOVIL)) que reutiliza este frontend, con Firebase |
 
 ## Estructura del proyecto
 

@@ -1,0 +1,15 @@
+/* Ludoteca móvil · ajustes de estilo solo para la app (se suma a styles.css) */
+
+/* El login con Google/GitHub no funciona dentro de un WebView embebido
+   (Google lo bloquea: "disallowed_useragent"), así que en la app se oculta. */
+#auth-social { display: none !important; }
+
+/* Respeta la barra de estado y la de navegación del móvil (pantallas con notch). */
+body {
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* Sin resaltado azul al tocar y sin seleccionar texto de botones por accidente. */
+* { -webkit-tap-highlight-color: transparent; }
+button, .tab, .btn { user-select: none; -webkit-user-select: none; }

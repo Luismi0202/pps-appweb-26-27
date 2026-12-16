@@ -12,7 +12,7 @@
       sus botones "Continuar con…".
    ============================================================ */
 (() => {
-  const API_OAUTH = location.protocol === "file:" ? "http://localhost:8000" : "";
+  const API_OAUTH = window.LUDOTECA_API ?? (location.protocol === "file:" ? "http://localhost:8000" : "");
   let errorOAuth = "";
 
   function decodificarBase64Url(texto) {
